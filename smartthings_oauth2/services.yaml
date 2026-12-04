@@ -1,0 +1,42 @@
+send_command:
+  name: Send command
+  description: >-
+    Send a SmartThings command to the washer or dryer with the token this integration keeps
+    alive. Samsung refuses commands while remote control (Smart Control) is off on the machine.
+  fields:
+    device:
+      name: Device
+      description: washer, dryer, the device label or its SmartThings deviceId.
+      required: true
+      example: dryer
+      selector:
+        text:
+    capability:
+      name: Capability
+      required: true
+      example: custom.dryerWrinklePrevent
+      selector:
+        text:
+    command:
+      name: Command
+      required: true
+      example: setDryerWrinklePrevent
+      selector:
+        text:
+    arguments:
+      name: Arguments
+      description: List of arguments for the command.
+      example: '["off"]'
+      selector:
+        object:
+    component:
+      name: Component
+      default: main
+      selector:
+        text:
+    check_remote:
+      name: Check remote control
+      description: Refuse locally when the machine reports remote control off.
+      default: true
+      selector:
+        boolean:

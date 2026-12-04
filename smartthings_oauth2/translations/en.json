@@ -1,0 +1,70 @@
+{
+  "options": {
+    "step": {
+      "init": {
+        "title": "Devices to leave out",
+        "description": "Devices picked here, and any device whose name has one of the words, get no entities from this integration and no new-device alert. An offline device stays as it is.",
+        "data": {
+          "exclude_devices": "Devices (name · MAC)",
+          "exclude_names": "Leave out names with these words (comma-separated)"
+        }
+      }
+    }
+  },
+  "entity": {
+    "select": {
+      "washer_program": {
+        "state": {
+          "d0": "Cotton",
+          "d1": "eCotton",
+          "d2": "Synthetics",
+          "d3": "Delicates",
+          "d4": "Rinse + Spin",
+          "d5": "Eco Drum Clean",
+          "d6": "Bedding",
+          "d7": "Outdoor",
+          "d8": "Wool",
+          "d9": "Dark Garment",
+          "da": "Super Eco Wash",
+          "db": "Super Speed",
+          "dc": "15' Quick Wash",
+          "ba": "Drain / Spin"
+        }
+      },
+      "dryer_program": {
+        "state": {
+          "16": "Cotton",
+          "18": "Synthetics",
+          "19": "Delicates",
+          "1a": "Wool",
+          "1b": "Bedding",
+          "1c": "Shirts",
+          "1d": "Towels",
+          "1e": "Outdoor",
+          "1f": "Mixed Load",
+          "20": "Iron Dry",
+          "23": "Quick Dry 35'",
+          "24": "Cool Air",
+          "25": "Warm Air",
+          "27": "Time Dry"
+        }
+      },
+      "dry_level": {
+        "state": {
+          "none": "None",
+          "1": "Damp",
+          "2": "Normal",
+          "3": "Very dry"
+        }
+      },
+      "coolselect": {
+        "state": {
+          "freezer": "Freezer",
+          "soft_freezer": "Soft freeze",
+          "chill": "Chill",
+          "cool": "Cool"
+        }
+      }
+    }
+  }
+}

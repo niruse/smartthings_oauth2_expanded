@@ -15,6 +15,12 @@ If you found this project helpful, you can [buy me a coffee](https://coff.ee/nir
 - Automatic refresh of access tokens.
 - Home Assistant sensor to monitor authentication status.
 - Easy configuration via Home Assistant UI.
+- **Works with Home Assistant's own SmartThings integration (new in 1.4.0).** When it is set up, this integration borrows its token and its live, pushed device status, so it makes almost no API calls of its own. Its own OAuth login keeps running in the background as a fallback.
+- **Every device, every setting (1.4.0).** All devices in the account are discovered. Each vendor setting that SmartThings can change and the official integration doesn't already offer becomes a `select` or `number` entity, on the same device as the official entities.
+- **Samsung washer, dryer and fridge extras:** program selects, remaining time, progress, delay end, dryer sheets, fridge alerts, Cool Select+ mode, and a `smartthings_oauth2.send_command` action for any command.
+- **New-device alert (1.5.0).** Every 30 minutes (one API call) it checks for devices added in SmartThings. A new one shows a notification, fires the `smartthings_oauth2_new_device` event, and both integrations reload so its entities appear.
+- **Exclude list (1.5.0).** Leave devices out by picking them, or by words in their names.
+- **Offline devices are kept (1.5.0).** A device that is off (a washer at the wall switch, for example) keeps its last status and is never treated as new when it comes back.
 
 ## Installation
 
@@ -79,7 +85,43 @@ Save the `access_token` and `refresh_token` from the response.
 
 ## Usage
 - The integration will automatically refresh the SmartThings access token.
-- `sensor.smartthings_sensor` holds the current access token. Its `סטאטוס הרשמה` attribute says `Registered` or `Error` (with `last_error`), and `expires_at` says when the token runs out.
+- `sensor.smartthings_sensor` holds the current access token. Its `סטאטוס הרשמה` attribute says `Registered` or `Error` (with `last_error`), `source` says whether the token comes from the `smartthings integration` or the `own login`, and `expires_at` says when its own token runs out.
+
+### Exclude list
+**Settings** > **Devices & Services** > **SmartThings OAuth2** > **Configure**:
+- **Devices (name · MAC):** tick the devices to leave out. The MAC helps tell look-alike devices apart. It comes from SmartThings when the device reports one; otherwise from a network tracker (UniFi, a router integration...) whose name matches the device's, or `MAC ?` when no single tracker matches.
+- **Words:** comma-separated. Any device whose name contains one is left out, including devices added later.
+
+An excluded device gets no entities from this integration and no new-device alert. Saving reloads the integration.
+
+### New-device alert on your phone
+```yaml
+automation:
+  - alias: "SmartThings: new device alert"
+    triggers:
+      - trigger: event
+        event_type: smartthings_oauth2_new_device
+    actions:
+      - action: notify.mobile_app_your_phone
+        data:
+          title: "SmartThings: new device"
+          message: "{{ trigger.event.data.label }} ({{ trigger.event.data.manufacturer }}) was added."
+```
+The event data has `device_id`, `label`, `name`, `manufacturer`, `type` and `capabilities`. The first start only records the devices already there, so nothing alerts then.
+
+### Send any command
+```yaml
+action: smartthings_oauth2.send_command
+data:
+  device: dryer          # washer, dryer, a device label, or its SmartThings deviceId
+  capability: custom.dryerWrinklePrevent
+  command: setDryerWrinklePrevent
+  arguments: ["off"]
+```
+Samsung refuses commands while remote control (Smart Control) is off on the machine.
+
+### SmartThings API changes (December 2026)
+SmartThings now limits third-party API use. Set up Home Assistant's own SmartThings integration (2026.12 or later) and this integration uses its token and live status, which keeps its own API calls to about 1,500 a month.
 
 ## API Usage
 Use the access token to interact with the SmartThings API:

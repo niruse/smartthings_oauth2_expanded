@@ -1,11 +1,12 @@
-﻿{
+{
     "domain": "smartthings_oauth2",
     "name": "SmartThings OAuth2",
-    "version": "1.1.0",
+    "version": "1.5.0",
     "documentation": "https://github.com/niruse/smartthings_oauth2_expanded",
     "issue_tracker": "https://github.com/niruse/smartthings_oauth2_expanded/issues",
     "requirements": [],
     "dependencies": [],
+    "after_dependencies": ["smartthings"],
     "codeowners": ["@niruse"],
     "config_flow": true,
     "iot_class": "cloud_polling"

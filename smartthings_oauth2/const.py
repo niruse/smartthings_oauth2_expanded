@@ -4,3 +4,7 @@ DOMAIN = "smartthings_oauth2"
 CONF_OAUTH_CLIENT_ID = "oauth_client_id"
 CONF_OAUTH_CLIENT_SECRET = "oauth_client_secret"
 CONF_SEED_REFRESH_TOKEN = "seed_oauth_refresh_token"
+
+# Configure (options): devices this integration leaves alone -- no entities, no new-device alert
+CONF_EXCLUDE_DEVICES = "exclude_devices"   # SmartThings device ids
+CONF_EXCLUDE_NAMES = "exclude_names"       # comma-separated words; a device whose name has one is left out

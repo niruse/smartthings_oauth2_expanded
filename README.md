@@ -15,6 +15,7 @@ If you found this project helpful, you can [buy me a coffee](https://coff.ee/nir
 - Automatic refresh of access tokens.
 - Home Assistant sensor to monitor authentication status.
 - Easy configuration via Home Assistant UI.
+- **Automatic setup (new in 1.6.0).** No SmartThings CLI, URL or curl: either use Home Assistant's own SmartThings integration (nothing to enter), or paste a SmartThings token and sign in once. See [Setup](#setup-automatic).
 - **Works with Home Assistant's own SmartThings integration (new in 1.4.0).** When it is set up, this integration borrows its token and its live, pushed device status, so it makes almost no API calls of its own. Its own OAuth login keeps running in the background as a fallback.
 - **Every device, every setting (1.4.0).** All devices in the account are discovered. Each vendor setting that SmartThings can change and the official integration doesn't already offer becomes a `select` or `number` entity, on the same device as the official entities.
 - **Samsung washer, dryer and fridge extras:** program selects, remaining time, progress, delay end, dryer sheets, fridge alerts, Cool Select+ mode, and a `smartthings_oauth2.send_command` action for any command.
@@ -23,51 +24,52 @@ If you found this project helpful, you can [buy me a coffee](https://coff.ee/nir
 - **Offline devices are kept (1.5.0).** A device that is off (a washer at the wall switch, for example) keeps its last status and is never treated as new when it comes back.
 
 ## Installation
-
-### Prerequisites
-- Home Assistant installed and running.
-- A SmartThings developer account.
-
-### Manual Installation
 1. Download or clone this repository:
    ```sh
    git clone https://github.com/niruse/smartthings_oauth2_expanded.git
    ```
 2. Copy the `smartthings_oauth2` folder to `config/custom_components/`.
 3. Restart Home Assistant.
-4. Go to **Settings** > **Devices & Services** > **Integrations**.
-5. Click **Add Integration** and search for `SmartThings OAuth2`.
-6. Follow the on-screen instructions to complete the setup.
 
-## Configuration
+## Setup (automatic)
+**Settings** > **Devices & Services** > **Add Integration** > **SmartThings OAuth2**, then pick one:
 
-### Step 1: Create a SmartThings OAuth Application
+### A. Use Home Assistant's SmartThings integration (recommended, nothing to enter)
+Shown when Home Assistant's own [SmartThings integration](https://www.home-assistant.io/integrations/smartthings) is set up. Click it and you're done: this integration uses that integration's token and live status.
+
+### B. Automatic login
+For when you want this integration to have its own login.
+1. Open the [SmartThings tokens page](https://account.smartthings.com/tokens), sign in and generate a token. Tick all the **Devices**, **Locations** and **Apps** scopes.
+2. Paste it in the form. Home Assistant uses it once to create your own SmartThings OAuth app, then forgets it.
+3. A SmartThings sign-in window opens. Sign in and allow access.
+
+That's it. The app, the client ID and secret, and the refresh token are all handled for you. The sign-in returns through [My Home Assistant](https://my.home-assistant.io/) or your Home Assistant's own address, so Home Assistant must know that address (**Settings** > **System** > **Network**).
+
+### C. Manual (the old way)
+Only needed if A and B don't work for you. Enter the **OAuth Client ID**, **OAuth Client Secret** and **Refresh Token** you get from the steps below.
+
+<details>
+<summary>Manual steps: SmartThings CLI, authorization code, curl</summary>
+
+#### Step 1: Create a SmartThings OAuth Application
 1. Install the **SmartThings CLI**:
-   To install the SmartThings Command Line Interface (CLI), follow these steps based on your operating system:
-   
-   macOS: Use Homebrew by running the command: brew install smartthingscommunity/smartthings/smartthings.
-   
-   Windows: Download the smartthings.msi installer from the latest release
-   from the link → https://github.com/SmartThingsCommunity/smartthings-cli/releases and run it. If a “Windows protected your PC” warning appears, click “More info” and then “Run anyway” to proceed with the installation.
-   
-   Linux and other systems: Download the appropriate zipped binary from the latest release, extract it, and install it on your system path. Ensure it is executable, though administrator privileges are not required.
-
-3. Create a new OAuth app:
+   - macOS: `brew install smartthingscommunity/smartthings/smartthings`
+   - Windows: download `smartthings.msi` from the [latest release](https://github.com/SmartThingsCommunity/smartthings-cli/releases) and run it. If a "Windows protected your PC" warning appears, click "More info" and then "Run anyway".
+   - Linux and other systems: download the zipped binary from the latest release, extract it, and put it on your path.
+2. Create a new OAuth app:
    ```sh
    smartthings apps:create
    ```
    - Set the redirect URI to: `https://httpbin.org/get`
    - Save the **OAuth Client ID** and **OAuth Client Secret**.
 
-### Step 2: Generate an Authorization Code
-Construct the following URL:
+#### Step 2: Generate an Authorization Code
+Open this URL in your browser, log in, and authorize the app to get an authorization code:
 ```url
 https://api.smartthings.com/oauth/authorize?client_id=<your_client_id>&response_type=code&redirect_uri=https://httpbin.org/get&scope=r:devices:*+w:devices:*+x:devices:*
 ```
-Paste it into your browser, log in, and authorize the app to get an authorization code.
 
-### Step 3: Generate Access and Refresh Tokens
-Use cURL to obtain tokens:
+#### Step 3: Generate Access and Refresh Tokens
 ```sh
 curl --location 'https://api.smartthings.com/oauth/token' \
 --header 'Content-Type: application/x-www-form-urlencoded' \
@@ -77,11 +79,10 @@ curl --location 'https://api.smartthings.com/oauth/token' \
 --data-urlencode 'redirect_uri=https://httpbin.org/get' \
 --data-urlencode 'code=<your_auth_code>'
 ```
-Save the `access_token` and `refresh_token` from the response.
+Use the `refresh_token` from the response in the form.
+</details>
 
-### Step 4: Configure Home Assistant
-- In Home Assistant, enter the **OAuth Client ID**, **OAuth Client Secret**, and **Refresh Token**.
-- The integration will handle token refreshes automatically.
+The integration refreshes its tokens by itself from then on.
 
 ## Usage
 - The integration will automatically refresh the SmartThings access token.

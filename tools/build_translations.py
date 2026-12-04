@@ -26,10 +26,87 @@ OPTIONS = {  # Configure: the exclude list
                       "Исключить имена с этими словами (через запятую)"),
 }
 
+SETUP = {  # the setup flow (config_flow.py)
+    "user_title": ("Connect SmartThings", "חיבור SmartThings", "Подключение SmartThings"),
+    "user_desc": ("How should this integration reach SmartThings?",
+                  "איך האינטגרציה תתחבר ל-SmartThings?",
+                  "Как этой интеграции подключаться к SmartThings?"),
+    "official": ("Use Home Assistant's SmartThings integration (nothing to enter)",
+                 "שימוש באינטגרציית SmartThings של Home Assistant (בלי להזין כלום)",
+                 "Использовать интеграцию SmartThings в Home Assistant (ничего вводить не нужно)"),
+    "pat": ("Automatic login with a Personal Access Token",
+            "התחברות אוטומטית עם Personal Access Token",
+            "Автоматический вход с Personal Access Token"),
+    "manual": ("Manual: client ID, client secret and refresh token",
+               "ידני: client ID, client secret ו-refresh token",
+               "Вручную: client ID, client secret и refresh token"),
+    "pat_title": ("Automatic login", "התחברות אוטומטית", "Автоматический вход"),
+    "pat_desc": (
+        "1. Open the [SmartThings tokens page]({token_url}), sign in and generate a token. Tick all the "
+        "**Devices**, **Locations** and **Apps** scopes.\n2. Paste it here. It is used once, to create "
+        "your own SmartThings OAuth app, and is not stored.\n3. Then sign in to SmartThings and allow "
+        "access. The rest is automatic.\n\nThe SmartThings API needs an active [API plan]({plans_url}).",
+        "1. פתחו את [דף הטוקנים של SmartThings]({token_url}), התחברו וצרו טוקן. סמנו את כל ההרשאות של "
+        "**Devices**, **Locations** ו-**Apps**.\n2. הדביקו אותו כאן. הוא משמש פעם אחת ליצירת אפליקציית "
+        "OAuth משלכם ב-SmartThings, ולא נשמר.\n3. אחר כך התחברו ל-SmartThings ואשרו גישה. כל השאר "
+        "אוטומטי.\n\nה-API של SmartThings דורש [מנוי API]({plans_url}) פעיל.",
+        "1. Откройте [страницу токенов SmartThings]({token_url}), войдите и создайте токен. Отметьте все "
+        "разрешения **Devices**, **Locations** и **Apps**.\n2. Вставьте его сюда. Он используется один раз, "
+        "чтобы создать ваше OAuth-приложение SmartThings, и не сохраняется.\n3. Затем войдите в SmartThings "
+        "и разрешите доступ. Остальное автоматически.\n\nДля API SmartThings нужен активный "
+        "[API-план]({plans_url})."),
+    "pat_token": ("Personal Access Token", "Personal Access Token", "Personal Access Token"),
+    "manual_title": ("Manual login", "התחברות ידנית", "Ручной вход"),
+    "manual_desc": ("From an OAuth app you created with the SmartThings CLI (see the README).",
+                    "מאפליקציית OAuth שיצרתם עם SmartThings CLI (ראו README).",
+                    "Из OAuth-приложения, созданного в SmartThings CLI (см. README)."),
+    "client_id": ("OAuth Client ID", "OAuth Client ID", "OAuth Client ID"),
+    "client_secret": ("OAuth Client Secret", "OAuth Client Secret", "OAuth Client Secret"),
+    "refresh": ("Refresh token", "Refresh token", "Refresh token"),
+    "invalid_pat": ("That token was not accepted. Check it was copied whole and has not expired (they last 24 hours).",
+                    "הטוקן לא התקבל. ודאו שהועתק במלואו ושלא פג (תוקפו 24 שעות).",
+                    "Токен не принят. Проверьте, что он скопирован целиком и не истёк (действует 24 часа)."),
+    "entitlement_required": (
+        "SmartThings refused to create the app: the token needs the Apps scopes, and the account needs an active API plan.",
+        "SmartThings סירב ליצור את האפליקציה: לטוקן חסרות הרשאות Apps, או שאין לחשבון מנוי API פעיל.",
+        "SmartThings отказался создать приложение: токену нужны разрешения Apps, а аккаунту — активный API-план."),
+    "quota_exceeded": ("The SmartThings API quota is used up for now.", "מכסת ה-API של SmartThings נגמרה כרגע.",
+                       "Квота API SmartThings сейчас исчерпана."),
+    "cannot_connect": ("Could not reach SmartThings. Try again.", "אין חיבור ל-SmartThings. נסו שוב.",
+                       "Не удалось связаться со SmartThings. Попробуйте ещё раз."),
+    "no_url": ("Home Assistant does not know its own address for the login to return to. Set it in Settings > System > Network, or enable My Home Assistant.",
+               "Home Assistant לא יודע את הכתובת שלו כדי לחזור אליה אחרי ההתחברות. הגדירו אותה ב-הגדרות > מערכת > רשת, או הפעילו את My Home Assistant.",
+               "Home Assistant не знает свой адрес для возврата после входа. Укажите его в Настройки > Система > Сеть или включите My Home Assistant."),
+    "single_instance_allowed": ("SmartThings OAuth2 is already set up.", "SmartThings OAuth2 כבר מוגדרת.",
+                                "SmartThings OAuth2 уже настроена."),
+    "official_missing": ("Set up Home Assistant's SmartThings integration first.",
+                         "הגדירו קודם את אינטגרציית SmartThings של Home Assistant.",
+                         "Сначала настройте интеграцию SmartThings в Home Assistant."),
+    "no_refresh_token": ("SmartThings did not return a refresh token. Try again.",
+                         "SmartThings לא החזיר refresh token. נסו שוב.",
+                         "SmartThings не вернул refresh token. Попробуйте ещё раз."),
+    "already_configured": ("Already set up.", "כבר מוגדר.", "Уже настроено."),
+}
+ERRORS = ("invalid_pat", "entitlement_required", "quota_exceeded", "cannot_connect", "no_url")
+ABORTS = ("single_instance_allowed", "official_missing", "no_refresh_token", "already_configured")
+
 for i, lang in enumerate(("en", "he", "ru")):
     def states(table):
         return {k: v[i] for k, v in table.items()}
-    data = {"options": {"step": {"init": {
+    s = {k: v[i] for k, v in SETUP.items()}
+    config = {
+        "step": {
+            "user": {"title": s["user_title"], "description": s["user_desc"],
+                     "menu_options": {"official": s["official"], "pat": s["pat"], "manual": s["manual"]}},
+            "pat": {"title": s["pat_title"], "description": s["pat_desc"], "data": {"pat_token": s["pat_token"]}},
+            "manual": {"title": s["manual_title"], "description": s["manual_desc"],
+                       "data": {"oauth_client_id": s["client_id"], "oauth_client_secret": s["client_secret"],
+                                "seed_oauth_refresh_token": s["refresh"]}},
+        },
+        "error": {k: s[k] for k in ERRORS},
+        "abort": {k: s[k] for k in ABORTS},
+    }
+    data = {"config": config, "options": {"step": {"init": {
         "title": OPTIONS["title"][i],
         "description": OPTIONS["description"][i],
         "data": {"exclude_devices": OPTIONS["exclude_devices"][i], "exclude_names": OPTIONS["exclude_names"][i]},

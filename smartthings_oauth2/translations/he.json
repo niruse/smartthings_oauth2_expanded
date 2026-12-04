@@ -1,4 +1,46 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "חיבור SmartThings",
+        "description": "איך האינטגרציה תתחבר ל-SmartThings?",
+        "menu_options": {
+          "official": "שימוש באינטגרציית SmartThings של Home Assistant (בלי להזין כלום)",
+          "pat": "התחברות אוטומטית עם Personal Access Token",
+          "manual": "ידני: client ID, client secret ו-refresh token"
+        }
+      },
+      "pat": {
+        "title": "התחברות אוטומטית",
+        "description": "1. פתחו את [דף הטוקנים של SmartThings]({token_url}), התחברו וצרו טוקן. סמנו את כל ההרשאות של **Devices**, **Locations** ו-**Apps**.\n2. הדביקו אותו כאן. הוא משמש פעם אחת ליצירת אפליקציית OAuth משלכם ב-SmartThings, ולא נשמר.\n3. אחר כך התחברו ל-SmartThings ואשרו גישה. כל השאר אוטומטי.\n\nה-API של SmartThings דורש [מנוי API]({plans_url}) פעיל.",
+        "data": {
+          "pat_token": "Personal Access Token"
+        }
+      },
+      "manual": {
+        "title": "התחברות ידנית",
+        "description": "מאפליקציית OAuth שיצרתם עם SmartThings CLI (ראו README).",
+        "data": {
+          "oauth_client_id": "OAuth Client ID",
+          "oauth_client_secret": "OAuth Client Secret",
+          "seed_oauth_refresh_token": "Refresh token"
+        }
+      }
+    },
+    "error": {
+      "invalid_pat": "הטוקן לא התקבל. ודאו שהועתק במלואו ושלא פג (תוקפו 24 שעות).",
+      "entitlement_required": "SmartThings סירב ליצור את האפליקציה: לטוקן חסרות הרשאות Apps, או שאין לחשבון מנוי API פעיל.",
+      "quota_exceeded": "מכסת ה-API של SmartThings נגמרה כרגע.",
+      "cannot_connect": "אין חיבור ל-SmartThings. נסו שוב.",
+      "no_url": "Home Assistant לא יודע את הכתובת שלו כדי לחזור אליה אחרי ההתחברות. הגדירו אותה ב-הגדרות > מערכת > רשת, או הפעילו את My Home Assistant."
+    },
+    "abort": {
+      "single_instance_allowed": "SmartThings OAuth2 כבר מוגדרת.",
+      "official_missing": "הגדירו קודם את אינטגרציית SmartThings של Home Assistant.",
+      "no_refresh_token": "SmartThings לא החזיר refresh token. נסו שוב.",
+      "already_configured": "כבר מוגדר."
+    }
+  },
   "options": {
     "step": {
       "init": {

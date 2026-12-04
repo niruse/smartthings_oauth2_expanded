@@ -1,4 +1,46 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Подключение SmartThings",
+        "description": "Как этой интеграции подключаться к SmartThings?",
+        "menu_options": {
+          "official": "Использовать интеграцию SmartThings в Home Assistant (ничего вводить не нужно)",
+          "pat": "Автоматический вход с Personal Access Token",
+          "manual": "Вручную: client ID, client secret и refresh token"
+        }
+      },
+      "pat": {
+        "title": "Автоматический вход",
+        "description": "1. Откройте [страницу токенов SmartThings]({token_url}), войдите и создайте токен. Отметьте все разрешения **Devices**, **Locations** и **Apps**.\n2. Вставьте его сюда. Он используется один раз, чтобы создать ваше OAuth-приложение SmartThings, и не сохраняется.\n3. Затем войдите в SmartThings и разрешите доступ. Остальное автоматически.\n\nДля API SmartThings нужен активный [API-план]({plans_url}).",
+        "data": {
+          "pat_token": "Personal Access Token"
+        }
+      },
+      "manual": {
+        "title": "Ручной вход",
+        "description": "Из OAuth-приложения, созданного в SmartThings CLI (см. README).",
+        "data": {
+          "oauth_client_id": "OAuth Client ID",
+          "oauth_client_secret": "OAuth Client Secret",
+          "seed_oauth_refresh_token": "Refresh token"
+        }
+      }
+    },
+    "error": {
+      "invalid_pat": "Токен не принят. Проверьте, что он скопирован целиком и не истёк (действует 24 часа).",
+      "entitlement_required": "SmartThings отказался создать приложение: токену нужны разрешения Apps, а аккаунту — активный API-план.",
+      "quota_exceeded": "Квота API SmartThings сейчас исчерпана.",
+      "cannot_connect": "Не удалось связаться со SmartThings. Попробуйте ещё раз.",
+      "no_url": "Home Assistant не знает свой адрес для возврата после входа. Укажите его в Настройки > Система > Сеть или включите My Home Assistant."
+    },
+    "abort": {
+      "single_instance_allowed": "SmartThings OAuth2 уже настроена.",
+      "official_missing": "Сначала настройте интеграцию SmartThings в Home Assistant.",
+      "no_refresh_token": "SmartThings не вернул refresh token. Попробуйте ещё раз.",
+      "already_configured": "Уже настроено."
+    }
+  },
   "options": {
     "step": {
       "init": {

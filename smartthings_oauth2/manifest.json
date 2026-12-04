@@ -1,11 +1,11 @@
 {
     "domain": "smartthings_oauth2",
     "name": "SmartThings OAuth2",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "documentation": "https://github.com/niruse/smartthings_oauth2_expanded",
     "issue_tracker": "https://github.com/niruse/smartthings_oauth2_expanded/issues",
     "requirements": [],
-    "dependencies": [],
+    "dependencies": ["auth"],
     "after_dependencies": ["smartthings"],
     "codeowners": ["@niruse"],
     "config_flow": true,

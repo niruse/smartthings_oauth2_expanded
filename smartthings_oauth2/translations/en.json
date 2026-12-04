@@ -1,4 +1,46 @@
 {
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect SmartThings",
+        "description": "How should this integration reach SmartThings?",
+        "menu_options": {
+          "official": "Use Home Assistant's SmartThings integration (nothing to enter)",
+          "pat": "Automatic login with a Personal Access Token",
+          "manual": "Manual: client ID, client secret and refresh token"
+        }
+      },
+      "pat": {
+        "title": "Automatic login",
+        "description": "1. Open the [SmartThings tokens page]({token_url}), sign in and generate a token. Tick all the **Devices**, **Locations** and **Apps** scopes.\n2. Paste it here. It is used once, to create your own SmartThings OAuth app, and is not stored.\n3. Then sign in to SmartThings and allow access. The rest is automatic.\n\nThe SmartThings API needs an active [API plan]({plans_url}).",
+        "data": {
+          "pat_token": "Personal Access Token"
+        }
+      },
+      "manual": {
+        "title": "Manual login",
+        "description": "From an OAuth app you created with the SmartThings CLI (see the README).",
+        "data": {
+          "oauth_client_id": "OAuth Client ID",
+          "oauth_client_secret": "OAuth Client Secret",
+          "seed_oauth_refresh_token": "Refresh token"
+        }
+      }
+    },
+    "error": {
+      "invalid_pat": "That token was not accepted. Check it was copied whole and has not expired (they last 24 hours).",
+      "entitlement_required": "SmartThings refused to create the app: the token needs the Apps scopes, and the account needs an active API plan.",
+      "quota_exceeded": "The SmartThings API quota is used up for now.",
+      "cannot_connect": "Could not reach SmartThings. Try again.",
+      "no_url": "Home Assistant does not know its own address for the login to return to. Set it in Settings > System > Network, or enable My Home Assistant."
+    },
+    "abort": {
+      "single_instance_allowed": "SmartThings OAuth2 is already set up.",
+      "official_missing": "Set up Home Assistant's SmartThings integration first.",
+      "no_refresh_token": "SmartThings did not return a refresh token. Try again.",
+      "already_configured": "Already set up."
+    }
+  },
   "options": {
     "step": {
       "init": {

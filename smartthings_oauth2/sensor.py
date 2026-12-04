@@ -1,133 +1,78 @@
-"""Sensor for SmartThings OAuth2 Integration."""
-import asyncio
-import json
-import os
-from homeassistant.components.sensor import SensorEntity
-from homeassistant.const import CONF_NAME
-from .api.smartthings_ver2 import refresh_smartthings_token  # Import function
-from .const import DOMAIN
+"""Sensor for SmartThings OAuth2 Integration.
 
-TOKEN_FILE = "/config/smartthings_token.json"  # Path to store the refresh token
+Every 6 hours it trades the refresh token for a new access token and a new refresh token.
+
+The state is the current access token, so REST sensors can use it in a header (see Samples/). Nothing
+else secret is exposed: the refresh token lives only in Home Assistant's private storage (storage.py),
+and the attributes say only whether the last refresh worked and when the token expires.
+"""
+import logging
+from datetime import timedelta
+
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.util import dt as dt_util
+
+from .api.smartthings_ver2 import TokenRefreshError, refresh_smartthings_token
+from .const import CONF_OAUTH_CLIENT_ID, CONF_OAUTH_CLIENT_SECRET, DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+
+# Access tokens live 24 hours; refreshing every 6 leaves room for a failed try or two.
+REFRESH_EVERY = timedelta(hours=6)
+STATUS = "סטאטוס הרשמה"
+
 
 async def async_setup_entry(hass, entry, async_add_entities):
     """Set up the SmartThings sensor from a config entry."""
-    client_id = entry.data.get("oauth_client_id")
-    client_secret = entry.data.get("oauth_client_secret")
-
-    # Read refresh token from file if it exists
-    refresh_token = read_refresh_token_from_file()
-    if not refresh_token:
-        refresh_token = entry.data.get("seed_oauth_refresh_token")
-        
-    sensor = SmartThingsSensor(client_id, client_secret, refresh_token)
-    async_add_entities([sensor], True)
-
-def read_refresh_token_from_file():
-    """Read the refresh token from a file if it exists."""
-    if os.path.exists(TOKEN_FILE):
-        try:
-            with open(TOKEN_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                return data.get("refresh_token")
-        except (json.JSONDecodeError, IOError):
-            return None
-    return None
-
-def write_to_file(new_data, file_path=TOKEN_FILE):
-    """Write or update multiple key-value pairs in the JSON file."""
-    if not isinstance(new_data, dict):
-        print("Error: new_data is not a dictionary")
-        return False
-
-    # Step 1: Read existing JSON file if it exists
-    try:
-        if os.path.exists(file_path):
-            with open(file_path, "r", encoding="utf-8") as f:
-                existing_data = json.load(f)
-        else:
-            existing_data = {}  # If file doesn't exist, start fresh
-    except (FileNotFoundError, json.JSONDecodeError):
-        print(f"Warning: JSON file is corrupted or missing. Creating new data.")
-        existing_data = {}
-
-    # Step 2: Merge new data with existing data
-    existing_data.update(new_data)
-
-    # Step 3: Write the updated data back to the JSON file
-    try:
-        with open(file_path, "w", encoding="utf-8") as f:
-            json.dump(existing_data, f, indent=4)
-        print(f"Successfully updated {file_path}")
-        return True
-    except Exception as e:
-        print(f"Error: Could not write to {file_path} - {e}")
-        return False
+    async_add_entities([SmartThingsSensor(entry, hass.data[DOMAIN][entry.entry_id])])
 
 
 class SmartThingsSensor(SensorEntity):
-    """Representation of a SmartThings sensor."""
+    """Holds the current SmartThings access token and keeps it fresh."""
 
-    def __init__(self, client_id, client_secret, refresh_token):
-        """Initialize the sensor."""
-        self._state = None
-        self._status = "Not Registered"  # Initialize _status
-        self._client_id = client_id
-        self._client_secret = client_secret
-        self._refresh_token = refresh_token
-        self._first_run = True  # Track first run
+    _attr_name = "SmartThings Sensor"
+    _attr_icon = "mdi:key-chain-variant"
+    # It refreshes on its own timer (below), not on Home Assistant's 30-second poll.
+    _attr_should_poll = False
+    # history keeps none of the attributes
+    _unrecorded_attributes = frozenset({STATUS, "expires_at", "last_error"})
 
-    @property
-    def name(self):
-        """Return the name of the sensor."""
-        return "SmartThings Sensor"
+    def __init__(self, entry, tokens):
+        self._attr_unique_id = f"{entry.entry_id}_token"
+        self._client_id = entry.data[CONF_OAUTH_CLIENT_ID]
+        self._client_secret = entry.data[CONF_OAUTH_CLIENT_SECRET]
+        self._tokens = tokens
+        self._attr_native_value = tokens.access_token
+        self._attr_extra_state_attributes = {STATUS: "Not Registered"}
 
-    @property
-    def extra_state_attributes(self):
-        """Return additional attributes."""
-        return {
-            "סטאטוס הרשמה": self._status
-        }
+    async def async_added_to_hass(self):
+        """Refresh once now, then every REFRESH_EVERY."""
+        await self._async_refresh()
+        self.async_on_remove(async_track_time_interval(self.hass, self._async_refresh, REFRESH_EVERY))
 
-    @property
-    def state(self):
-        """Return the state of the sensor."""
-        return self._state
+    async def _async_refresh(self, _now=None):
+        await self.async_refresh_token()
+        self.async_write_ha_state()
 
-    async def async_update(self):
-        #await asyncio.sleep(6 * 60 * 60)  
-        if self._first_run:
-            self._first_run = False
-        else:
-            await asyncio.sleep(6 * 60 * 60)  # Sleep for 6 hours    
-        """Fetch new data from the SmartThings API."""
-        self._state = "Running"
-        # Read the latest refresh token from the file
-        latest_refresh_token = read_refresh_token_from_file()
-        if latest_refresh_token:
-            self._refresh_token = latest_refresh_token  # Update the refresh token before making API call
+    async def async_refresh_token(self):
+        """Swap the refresh token for a new access token."""
+        if not self._tokens.refresh_token:
+            self._attr_extra_state_attributes = {STATUS: "Error", "last_error": "no refresh token: set the integration up again"}
+            return
+        try:
+            data = await self.hass.async_add_executor_job(
+                refresh_smartthings_token, self._client_id, self._client_secret, self._tokens.refresh_token
+            )
+        except TokenRefreshError as err:
+            _LOGGER.warning("SmartThings token refresh failed: %s", err)
+            # keep the last access token: it may still be valid for a while
+            self._attr_extra_state_attributes = {**self._attr_extra_state_attributes, STATUS: "Error", "last_error": str(err)}
+            return
 
-        # Run the sync function in an executor to prevent blocking
-        token_data = await asyncio.get_running_loop().run_in_executor(
-            None,
-            refresh_smartthings_token,
-            self._client_id,
-            self._client_secret,
-            self._refresh_token
-        )
-
-        # Extract the new refresh token if available
-        if isinstance(token_data, dict) and "refresh_token" in token_data:
-            self._state = token_data["access_token"]
-            #self._refresh_token = token_data["refresh_token"]
-            #key_name = "seed_oauth_refresh_token"
-            #write_to_file(key_name, self._refresh_token)
-            write_to_file(token_data)
-
-
-        self._status = token_data
-
-
-
-
-
-
+        expires_at = None
+        if isinstance(data.get("expires_in"), (int, float)):
+            expires_at = (dt_util.utcnow() + timedelta(seconds=data["expires_in"])).isoformat()
+        await self._tokens.async_update(data["refresh_token"], data["access_token"], expires_at)
+        self._attr_native_value = data["access_token"]
+        self._attr_extra_state_attributes = {STATUS: "Registered", "expires_at": expires_at}

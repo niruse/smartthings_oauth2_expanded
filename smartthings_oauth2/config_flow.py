@@ -63,6 +63,7 @@ PAT_URL = "https://account.smartthings.com/tokens"
 PLANS_URL = "https://developer.smartthings.com/console/service-integrations/manage-plans"
 SCOPES = ["r:devices:*", "w:devices:*", "x:devices:*", "r:locations:*"]
 APP_PREFIX = "ha-smartthings-oauth2-"
+APP_PATHS = ("/smartapps", "/v1/apps")
 CONF_PAT = "pat_token"
 TITLE = "SmartThings OAuth2"
 
@@ -158,12 +159,23 @@ class SmartThingsOAuth2ConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
             "oauth": {"clientName": "Home Assistant", "scope": SCOPES, "redirectUris": [redirect_uri]},
         }
         session = async_get_clientsession(self.hass)
+        headers = {"Authorization": "Bearer " + pat, "Accept": "application/json"}
         try:
-            async with session.post(API + "/smartapps", json=body, timeout=30,
-                                    headers={"Authorization": "Bearer " + pat,
-                                             "Accept": "application/json"}) as resp:
-                status = resp.status
-                data = await resp.json(content_type=None) if status < 400 else None
+            # /smartapps is what Home Assistant's own integration uses; /v1/apps is the older endpoint
+            # the SmartThings CLI (`apps:create`) uses, which some accounts are still allowed on
+            for path in APP_PATHS:
+                async with session.post(API + path, json=body, timeout=30, headers=headers) as resp:
+                    status = resp.status
+                    data = await resp.json(content_type=None) if status < 400 else None
+                    if status >= 400:  # SmartThings' error (code + message, no secrets)
+                        _LOGGER.warning("SmartThings refused to create the app at %s: HTTP %s %s",
+                                        path, status, (await resp.text())[:400])
+                if status not in (403, 404):
+                    self._app_path = path
+                    break
+            if status == 403:  # is it the token's scopes or the account? a token that can read devices
+                async with session.get(API + "/v1/devices", timeout=30, headers=headers) as resp:
+                    _LOGGER.warning("The same token reading devices: HTTP %s", resp.status)
         except Exception as err:  # network errors: never log the token
             _LOGGER.warning("Could not reach SmartThings to create the app: %s", type(err).__name__)
             raise _PatError("cannot_connect") from None

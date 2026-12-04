@@ -12,7 +12,8 @@ from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, Supp
 from homeassistant.helpers import config_validation as cv
 
 from .appliance import SmartThingsAppliances
-from .const import DOMAIN
+from .const import CONF_DETAILED_LOGS, DOMAIN
+from .logs import IntegrationLog
 from .storage import TokenStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,9 +31,15 @@ SEND_SCHEMA = vol.Schema({
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up SmartThings OAuth2 from a config entry."""
+    hass.data.setdefault(DOMAIN, {})
+    # bounded, in-memory log (logs.py): Download diagnostics shows it, the disk never fills
+    log = IntegrationLog()
+    log.start(detailed=bool(entry.options.get(CONF_DETAILED_LOGS)))
+    hass.data[DOMAIN]["log"] = log
+    entry.async_on_unload(log.stop)
+
     tokens = TokenStore(hass, entry)
     await tokens.async_load()
-    hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = tokens
 
     coord = SmartThingsAppliances(hass, tokens, entry)
@@ -64,6 +71,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
         hass.data[DOMAIN].pop("appliances", None)
+        hass.data[DOMAIN].pop("log", None)
         hass.data[DOMAIN].pop(entry.entry_id, None)
     return ok
 

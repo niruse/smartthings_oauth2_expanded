@@ -30,6 +30,8 @@
     "error": {
       "invalid_pat": "That token was not accepted. Check it was copied whole and has not expired (they last 24 hours).",
       "entitlement_required": "SmartThings refused to create the app: the token needs the Apps scopes, and the account needs an active API plan.",
+      "app_forbidden": "The token works (it can read your devices), but SmartThings won't let it create an app. Either the token is missing the Apps scopes (make a new one with every Apps box ticked), or the account has no active SmartThings API plan. Until then, choose \"Use Home Assistant's SmartThings integration\" or Manual.",
+      "scopes_missing": "This token cannot read your devices or create an app. Make a new one with every Devices, Locations and Apps box ticked.",
       "quota_exceeded": "The SmartThings API quota is used up for now.",
       "cannot_connect": "Could not reach SmartThings. Try again.",
       "no_url": "Home Assistant does not know its own address for the login to return to. Set it in Settings > System > Network, or enable My Home Assistant."
@@ -48,7 +50,11 @@
         "description": "Devices picked here, and any device whose name has one of the words, get no entities from this integration and no new-device alert. An offline device stays as it is.",
         "data": {
           "exclude_devices": "Devices (name · MAC)",
-          "exclude_names": "Leave out names with these words (comma-separated)"
+          "exclude_names": "Leave out names with these words (comma-separated)",
+          "detailed_logs": "Detailed logs (memory only, last 300 lines: see Download diagnostics)"
+        },
+        "data_description": {
+          "detailed_logs": "The integration's log never goes to disk, so it cannot fill it. Warnings and errors still appear in Home Assistant's log."
         }
       }
     }

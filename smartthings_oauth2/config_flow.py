@@ -39,6 +39,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_DETAILED_LOGS,
     CONF_EXCLUDE_DEVICES,
     CONF_EXCLUDE_NAMES,
     CONF_OAUTH_CLIENT_ID,
@@ -168,21 +169,24 @@ class SmartThingsOAuth2ConfigFlow(AbstractOAuth2FlowHandler, domain=DOMAIN):
                     status = resp.status
                     data = await resp.json(content_type=None) if status < 400 else None
                     if status >= 400:  # SmartThings' error (code + message, no secrets)
-                        _LOGGER.warning("SmartThings refused to create the app at %s: HTTP %s %s",
-                                        path, status, (await resp.text())[:400])
+                        _LOGGER.debug("SmartThings refused to create the app at %s: HTTP %s %s",
+                                      path, status, (await resp.text())[:400])
                 if status not in (403, 404):
                     self._app_path = path
                     break
-            if status == 403:  # is it the token's scopes or the account? a token that can read devices
+            token_reads = None
+            if status == 403:  # the token's scopes, or the account? see if the token can read devices
                 async with session.get(API + "/v1/devices", timeout=30, headers=headers) as resp:
-                    _LOGGER.warning("The same token reading devices: HTTP %s", resp.status)
+                    token_reads = resp.status == 200
+                    _LOGGER.debug("The same token reading devices: HTTP %s", resp.status)
         except Exception as err:  # network errors: never log the token
             _LOGGER.warning("Could not reach SmartThings to create the app: %s", type(err).__name__)
             raise _PatError("cannot_connect") from None
         if status == 401:
             raise _PatError("invalid_pat")
         if status == 403:
-            raise _PatError("entitlement_required")
+            # the token works but may not create apps: no Apps scopes, or no API plan on the account
+            raise _PatError("app_forbidden" if token_reads else "scopes_missing")
         if status == 429:
             raise _PatError("quota_exceeded")
         if status >= 400 or not isinstance(data, dict) or "oauthClientId" not in data:
@@ -222,6 +226,7 @@ class ExcludeOptionsFlow(config_entries.OptionsFlow):
             return self.async_create_entry(data={
                 CONF_EXCLUDE_DEVICES: list(user_input.get(CONF_EXCLUDE_DEVICES) or []),
                 CONF_EXCLUDE_NAMES: (user_input.get(CONF_EXCLUDE_NAMES) or "").strip(),
+                CONF_DETAILED_LOGS: bool(user_input.get(CONF_DETAILED_LOGS)),
             })
 
         from .macs import device_mac
@@ -244,5 +249,6 @@ class ExcludeOptionsFlow(config_entries.OptionsFlow):
                 SelectSelectorConfig(options=choices, multiple=True, mode=SelectSelectorMode.LIST)),
             vol.Optional(CONF_EXCLUDE_NAMES,
                          description={"suggested_value": current.get(CONF_EXCLUDE_NAMES, "")}): str,
+            vol.Optional(CONF_DETAILED_LOGS, default=bool(current.get(CONF_DETAILED_LOGS))): bool,
         })
         return self.async_show_form(step_id="init", data_schema=schema)

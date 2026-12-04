@@ -24,6 +24,13 @@ OPTIONS = {  # Configure: the exclude list
     "exclude_names": ("Leave out names with these words (comma-separated)",
                       "החרג שמות שמכילים את המילים (מופרדות בפסיק)",
                       "Исключить имена с этими словами (через запятую)"),
+    "detailed_logs": ("Detailed logs (memory only, last 300 lines: see Download diagnostics)",
+                      "לוגים מפורטים (בזיכרון בלבד, 300 השורות האחרונות: ראו הורדת אבחון)",
+                      "Подробные логи (только в памяти, последние 300 строк: см. «Скачать диагностику»)"),
+    "detailed_logs_desc": (
+        "The integration's log never goes to disk, so it cannot fill it. Warnings and errors still appear in Home Assistant's log.",
+        "הלוג של האינטגרציה לא נכתב לדיסק, אז הוא לא יכול למלא אותו. אזהרות ושגיאות עדיין מופיעות בלוג של Home Assistant.",
+        "Лог интеграции не пишется на диск и не может его заполнить. Предупреждения и ошибки по-прежнему видны в логе Home Assistant."),
 }
 
 SETUP = {  # the setup flow (config_flow.py)
@@ -70,6 +77,14 @@ SETUP = {  # the setup flow (config_flow.py)
         "SmartThings refused to create the app: the token needs the Apps scopes, and the account needs an active API plan.",
         "SmartThings סירב ליצור את האפליקציה: לטוקן חסרות הרשאות Apps, או שאין לחשבון מנוי API פעיל.",
         "SmartThings отказался создать приложение: токену нужны разрешения Apps, а аккаунту — активный API-план."),
+    "app_forbidden": (
+        "The token works (it can read your devices), but SmartThings won't let it create an app. Either the token is missing the Apps scopes (make a new one with every Apps box ticked), or the account has no active SmartThings API plan. Until then, choose \"Use Home Assistant's SmartThings integration\" or Manual.",
+        "הטוקן תקין (הוא קורא את המכשירים), אבל SmartThings לא מרשה לו ליצור אפליקציה. או שחסרות בו הרשאות Apps (צרו טוקן חדש עם כל תיבות Apps מסומנות), או שאין לחשבון מנוי API פעיל של SmartThings. עד אז בחרו \"שימוש באינטגרציית SmartThings\" או ידני.",
+        "Токен рабочий (читает устройства), но SmartThings не даёт ему создать приложение. Либо у токена нет разрешений Apps (создайте новый со всеми галочками Apps), либо у аккаунта нет активного API-плана SmartThings. Пока выберите «Использовать интеграцию SmartThings» или вручную."),
+    "scopes_missing": (
+        "This token cannot read your devices or create an app. Make a new one with every Devices, Locations and Apps box ticked.",
+        "הטוקן הזה לא יכול לקרוא מכשירים או ליצור אפליקציה. צרו טוקן חדש עם כל התיבות של Devices, Locations ו-Apps מסומנות.",
+        "Этот токен не может читать устройства и создавать приложения. Создайте новый со всеми галочками Devices, Locations и Apps."),
     "quota_exceeded": ("The SmartThings API quota is used up for now.", "מכסת ה-API של SmartThings נגמרה כרגע.",
                        "Квота API SmartThings сейчас исчерпана."),
     "cannot_connect": ("Could not reach SmartThings. Try again.", "אין חיבור ל-SmartThings. נסו שוב.",
@@ -87,7 +102,7 @@ SETUP = {  # the setup flow (config_flow.py)
                          "SmartThings не вернул refresh token. Попробуйте ещё раз."),
     "already_configured": ("Already set up.", "כבר מוגדר.", "Уже настроено."),
 }
-ERRORS = ("invalid_pat", "entitlement_required", "quota_exceeded", "cannot_connect", "no_url")
+ERRORS = ("invalid_pat", "entitlement_required", "app_forbidden", "scopes_missing", "quota_exceeded", "cannot_connect", "no_url")
 ABORTS = ("single_instance_allowed", "official_missing", "no_refresh_token", "already_configured")
 
 for i, lang in enumerate(("en", "he", "ru")):
@@ -109,7 +124,9 @@ for i, lang in enumerate(("en", "he", "ru")):
     data = {"config": config, "options": {"step": {"init": {
         "title": OPTIONS["title"][i],
         "description": OPTIONS["description"][i],
-        "data": {"exclude_devices": OPTIONS["exclude_devices"][i], "exclude_names": OPTIONS["exclude_names"][i]},
+        "data": {"exclude_devices": OPTIONS["exclude_devices"][i], "exclude_names": OPTIONS["exclude_names"][i],
+                 "detailed_logs": OPTIONS["detailed_logs"][i]},
+        "data_description": {"detailed_logs": OPTIONS["detailed_logs_desc"][i]},
     }}}, "entity": {"select": {
         "washer_program": {"state": states(courses.WASHER_TABLE_00)},
         "dryer_program": {"state": states(courses.DRYER_TABLE_03)},

@@ -124,6 +124,13 @@ Samsung refuses commands while remote control (Smart Control) is off on the mach
 ### SmartThings API changes (December 2026)
 SmartThings now limits third-party API use. Set up Home Assistant's own SmartThings integration (2026.12 or later) and this integration uses its token and live status, which keeps its own API calls to about 1,500 a month.
 
+## Troubleshooting
+- **Automatic login says SmartThings won't create an app:** the token works but SmartThings refuses new apps. Either the token is missing the **Apps** scopes (make a new one with every Apps box ticked), or the account has no active [SmartThings API plan](https://developer.smartthings.com/console/service-integrations/manage-plans). Use option A or C meanwhile.
+- **Logs:** **Configure** > **Detailed logs** adds debug lines. Read them with **Settings** > **Devices & Services** > **SmartThings OAuth2** > ⋮ > **Download diagnostics**.
+  - The integration's log lives **in memory only**: the last 300 lines, each cut to 500 characters, so it can never fill the disk.
+  - Warnings and errors still go to Home Assistant's own log.
+  - No tokens or secrets are ever logged, so the download is safe to attach to an issue.
+
 ## API Usage
 Use the access token to interact with the SmartThings API:
 ```sh

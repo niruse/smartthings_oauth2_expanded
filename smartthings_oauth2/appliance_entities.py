@@ -24,7 +24,7 @@ class _Entity(CoordinatorEntity[SmartThingsAppliances]):
         self._attr_name = name
         self._attr_translation_key = key
         self._attr_icon = icon
-        self._attr_device_info = {"identifiers": {(DOMAIN, dev["id"])}, "name": dev["label"] + " (commands)",
+        self._attr_device_info = {"identifiers": {(DOMAIN, dev["id"])}, "name": dev["label"],
                                   "manufacturer": "Samsung"}
 
     @property

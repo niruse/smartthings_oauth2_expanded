@@ -30,6 +30,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_e
     from .option_entities import option_entities
 
     entities += option_entities(hass, coord, "select")
+    from .standalone import standalone_entities
+
+    entities += standalone_entities(coord, "select")
     async_add_entities(entities)
 
 
@@ -38,7 +41,7 @@ class _Base(CoordinatorEntity[SmartThingsAppliances], SelectEntity):
         super().__init__(coord)
         self.kind = kind
         dev = coord.devices[kind]
-        self._attr_device_info = {"identifiers": {(DOMAIN, dev["id"])}, "name": dev["label"] + " (commands)",
+        self._attr_device_info = {"identifiers": {(DOMAIN, dev["id"])}, "name": dev["label"],
                                   "manufacturer": "Samsung"}
 
     @property

@@ -1,4 +1,4 @@
-"""Write smartthings_oauth2/translations/{en,he,ru}.json from courses.py."""
+"""Write custom_components/smartthings_oauth2/translations/{en,he,ru}.json from courses.py."""
 import importlib.util
 import json
 from pathlib import Path
@@ -27,6 +27,13 @@ OPTIONS = {  # Configure: the exclude list
     "detailed_logs": ("Detailed logs (memory only, last 300 lines: see Download diagnostics)",
                       "לוגים מפורטים (בזיכרון בלבד, 300 השורות האחרונות: ראו הורדת אבחון)",
                       "Подробные логи (только в памяти, последние 300 строк: см. «Скачать диагностику»)"),
+    "event_stream": ("Live updates (needs a paid SmartThings API plan)",
+                     "עדכון חי (דורש מנוי API בתשלום של SmartThings)",
+                     "Живые обновления (нужен платный тариф SmartThings API)"),
+    "event_stream_desc": (
+        "Off: the status is read every minute (fridge, machines in a cycle) to 5 minutes. On: SmartThings pushes every change, as with Home Assistant's own integration. It only works with a SmartThings plan that includes SSE and a login made with the sse scope; otherwise it is refused and the usual reading carries on.",
+        "כבוי: המצב נקרא כל דקה (מקרר, מכונות בזמן תוכנית) עד 5 דקות. דלוק: SmartThings שולח כל שינוי מיד, כמו באינטגרציה הרשמית. עובד רק עם מנוי SmartThings שכולל SSE והתחברות עם ההרשאה sse; אחרת הבקשה נדחית והקריאה הרגילה ממשיכה.",
+        "Выкл.: состояние читается раз в минуту (холодильник, машины в цикле) до 5 минут. Вкл.: SmartThings сразу присылает каждое изменение, как в официальной интеграции. Работает только с тарифом SmartThings, включающим SSE, и входом с правом sse; иначе запрос отклоняется, обычное чтение продолжается."),
     "detailed_logs_desc": (
         "The integration's log never goes to disk, so it cannot fill it. Warnings and errors still appear in Home Assistant's log.",
         "הלוג של האינטגרציה לא נכתב לדיסק, אז הוא לא יכול למלא אותו. אזהרות ושגיאות עדיין מופיעות בלוג של Home Assistant.",
@@ -125,8 +132,9 @@ for i, lang in enumerate(("en", "he", "ru")):
         "title": OPTIONS["title"][i],
         "description": OPTIONS["description"][i],
         "data": {"exclude_devices": OPTIONS["exclude_devices"][i], "exclude_names": OPTIONS["exclude_names"][i],
-                 "detailed_logs": OPTIONS["detailed_logs"][i]},
-        "data_description": {"detailed_logs": OPTIONS["detailed_logs_desc"][i]},
+                 "detailed_logs": OPTIONS["detailed_logs"][i], "event_stream": OPTIONS["event_stream"][i]},
+        "data_description": {"detailed_logs": OPTIONS["detailed_logs_desc"][i],
+                             "event_stream": OPTIONS["event_stream_desc"][i]},
     }}}, "entity": {"select": {
         "washer_program": {"state": states(courses.WASHER_TABLE_00)},
         "dryer_program": {"state": states(courses.DRYER_TABLE_03)},

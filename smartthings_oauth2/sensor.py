@@ -22,9 +22,9 @@ from homeassistant.components.sensor import SensorEntity
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from .api.smartthings_ver2 import TokenRefreshError, refresh_smartthings_token
 from .const import CONF_OAUTH_CLIENT_ID, CONF_OAUTH_CLIENT_SECRET, DOMAIN
 from .official import official_token
+from .storage import NO_LOGIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,6 +44,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     coord = hass.data[DOMAIN].get("appliances")
     if coord is not None:
         async_add_entities(appliance_sensors(coord))
+        from .standalone import standalone_entities
+
+        async_add_entities(standalone_entities(coord, "sensor"))
 
 
 class SmartThingsSensor(SensorEntity):
@@ -69,7 +72,8 @@ class SmartThingsSensor(SensorEntity):
         self.async_on_remove(async_track_time_interval(self.hass, self._async_check, CHECK_EVERY))
 
     async def _async_check(self, _now=None):
-        if self._own_refreshed is None or dt_util.utcnow() - self._own_refreshed >= OWN_REFRESH_EVERY:
+        if (self._own_refreshed is None or dt_util.utcnow() - self._own_refreshed >= OWN_REFRESH_EVERY
+                or self._tokens.expires_within(timedelta(hours=2))):
             await self._async_refresh_own()
         token = await official_token(self.hass)
         if token:
@@ -85,23 +89,11 @@ class SmartThingsSensor(SensorEntity):
         self.async_write_ha_state()
 
     async def _async_refresh_own(self):
-        """Swap our own refresh token for a new access token (skipped if we have no login of our own)."""
-        self._own_refreshed = dt_util.utcnow()
-        if not (self._tokens.refresh_token and self._client_id and self._client_secret):
-            self._own_error = "no login of its own"
-            return
-        try:
-            data = await self.hass.async_add_executor_job(
-                refresh_smartthings_token, self._client_id, self._client_secret, self._tokens.refresh_token
-            )
-        except TokenRefreshError as err:
-            self._own_error = str(err)
-            # not worth a warning while the official integration provides the token
+        """Swap our own refresh token for a new access token (storage.py does it, one at a time)."""
+        ok = await self._tokens.async_refresh()
+        self._own_error = self._tokens.last_error
+        if ok or self._own_error == NO_LOGIN:
+            self._own_refreshed = dt_util.utcnow()
+        else:  # not stamped: tried again at the next 30-minute check, not 6 hours later
             log = _LOGGER.debug if await official_token(self.hass) else _LOGGER.warning
-            log("SmartThings own token refresh failed: %s", err)
-            return
-        expires_at = None
-        if isinstance(data.get("expires_in"), (int, float)):
-            expires_at = (dt_util.utcnow() + timedelta(seconds=data["expires_in"])).isoformat()
-        await self._tokens.async_update(data["refresh_token"], data["access_token"], expires_at)
-        self._own_error = None
+            log("SmartThings own token refresh failed: %s", self._own_error)

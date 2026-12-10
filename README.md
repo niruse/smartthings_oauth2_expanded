@@ -15,6 +15,7 @@ If you found this project helpful, you can [buy me a coffee](https://coff.ee/nir
 - Automatic refresh of access tokens.
 - Home Assistant sensor to monitor authentication status.
 - Easy configuration via Home Assistant UI.
+- **Works without Home Assistant's own SmartThings integration (new in 1.8.0 / 1.9.0).** For a Samsung washer, dryer and fridge it serves the entities the official integration gave, under the same entity ids and with the same states, so dashboards and automations built on the official integration keep working after it is removed. See [Stand-alone mode](#stand-alone-mode-180--190).
 - **Automatic setup (new in 1.6.0).** No SmartThings CLI, URL or curl: either use Home Assistant's own SmartThings integration (nothing to enter), or paste a SmartThings token and sign in once. See [Setup](#setup-automatic).
 - **Works with Home Assistant's own SmartThings integration (new in 1.4.0).** When it is set up, this integration borrows its token and its live, pushed device status, so it makes almost no API calls of its own. Its own OAuth login keeps running in the background as a fallback.
 - **Every device, every setting (1.4.0).** All devices in the account are discovered. Each vendor setting that SmartThings can change and the official integration doesn't already offer becomes a `select` or `number` entity, on the same device as the official entities.
@@ -122,7 +123,30 @@ data:
 Samsung refuses commands while remote control (Smart Control) is off on the machine.
 
 ### SmartThings API changes (December 2026)
-SmartThings now limits third-party API use. Set up Home Assistant's own SmartThings integration (2026.12 or later) and this integration uses its token and live status, which keeps its own API calls to about 1,500 a month.
+SmartThings now limits third-party API use, and its live event stream (SSE), which Home Assistant's own SmartThings integration is built on, needs a SmartThings API plan that includes it. Without such a plan the official integration (Home Assistant 2026.12 or later) stops with "SmartThings subscription required".
+
+There are two ways to run this integration:
+
+- **With the official integration** (you have a plan): this integration uses its token and its live status, and makes about 1,500 API calls a month of its own.
+- **Stand-alone** (no plan): this integration reads the status itself with its own login. See below.
+
+### Stand-alone mode (1.8.0 / 1.9.0)
+When the official integration is not set up, this integration reads every device over the REST API with its own OAuth login and, for a Samsung washer, dryer and fridge, creates the entities the official integration had:
+
+| Appliance | Entities |
+|---|---|
+| Washer, dryer | machine state, job state, completion time, energy, power, energy difference, power energy, energy saved, child lock, remote control, power, run / pause / stop (`select.washer`, `select.dryer`) |
+| Washer | spin level, water temperature, rinse cycles, bubble soak |
+| Dryer | wrinkle prevent (switch and "active" sensor) |
+| Fridge | fridge / freezer / CoolSelect+ doors, fridge and freezer temperature (sensor and setpoint), sabbath mode, power cool, power freeze |
+
+- **Same entity ids and states** as the official integration (`sensor.washer_machine_state` = `run` / `pause` / `stop`, snake_case job states, kWh). If the official integration is still installed, remove it first: with both installed the ids clash and Home Assistant adds `_2` to these.
+- **Reading pace.** The fridge is read every minute, and every 20 seconds while a door is open. The washer and dryer are read every minute during a cycle and every 5 minutes when idle. An idle washer or dryer is also asked whether it is online; an offline machine shows as unavailable.
+- **Monthly call budget.** API calls are counted per calendar month. Past 90,000 everything drops back to 5 minutes until the next month. SmartThings' own monthly quota for an account without a plan was not verified: if you see HTTP 402 in the log, the quota is lower than that.
+- **Login care.** A failed token refresh is tried again 30 minutes later. An expired token is refreshed on the spot. If SmartThings refuses the login itself, Home Assistant shows a notification.
+- **Live updates (optional, off).** *Configure → Live updates* opens SmartThings' event stream, as the official integration does. It needs a SmartThings plan that includes SSE and a login that has the `sse` scope (this integration's setup does not ask for that scope yet). Without them the request is refused and the usual reading carries on. This part was written from SmartThings' and Home Assistant's sources and has not been run against a real stream.
+
+**What stand-alone mode does not cover.** Only the washer, dryer and fridge entities above are hand-made. Other device types the official integration supports (lights, switches, climate, TVs, sensors, and so on) get only their vendor settings (see "Every device, every setting"), not the full set of official entities.
 
 ## Troubleshooting
 - **Automatic login says SmartThings won't create an app:** the token works but SmartThings refuses new apps. Either the token is missing the **Apps** scopes (make a new one with every Apps box ticked), or the account has no active [SmartThings API plan](https://developer.smartthings.com/console/service-integrations/manage-plans). Use option A or C meanwhile.

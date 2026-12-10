@@ -51,10 +51,12 @@
         "data": {
           "exclude_devices": "Devices (name · MAC)",
           "exclude_names": "Leave out names with these words (comma-separated)",
-          "detailed_logs": "Detailed logs (memory only, last 300 lines: see Download diagnostics)"
+          "detailed_logs": "Detailed logs (memory only, last 300 lines: see Download diagnostics)",
+          "event_stream": "Live updates (needs a paid SmartThings API plan)"
         },
         "data_description": {
-          "detailed_logs": "The integration's log never goes to disk, so it cannot fill it. Warnings and errors still appear in Home Assistant's log."
+          "detailed_logs": "The integration's log never goes to disk, so it cannot fill it. Warnings and errors still appear in Home Assistant's log.",
+          "event_stream": "Off: the status is read every minute (fridge, machines in a cycle) to 5 minutes. On: SmartThings pushes every change, as with Home Assistant's own integration. It only works with a SmartThings plan that includes SSE and a login made with the sse scope; otherwise it is refused and the usual reading carries on."
         }
       }
     }

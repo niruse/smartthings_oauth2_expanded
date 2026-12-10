@@ -25,6 +25,9 @@ HANDLED = {
     ("custom.supportedOptions", "course"), ("custom.dryerDryLevel", "dryerDryLevel"),
     ("samsungce.dryerDryingTime", "dryingTime"), ("custom.fridgeMode", "fridgeMode"),
     ("samsungce.dryerAutoCycleLink", "dryerAutoCycleLink"),
+    # standalone.py
+    ("custom.washerSpinLevel", "washerSpinLevel"), ("custom.washerWaterTemperature", "washerWaterTemperature"),
+    ("custom.washerRinseCycles", "washerRinseCycles"), ("custom.dryerWrinklePrevent", "dryerWrinklePrevent"),
 }
 SCALAR = (str, int, float)
 

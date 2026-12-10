@@ -73,10 +73,17 @@ def official_has_control(hass: HomeAssistant, device_id: str, component: str, ca
     """Does the official integration already offer a control for this capability on this device?"""
     from homeassistant.helpers import entity_registry as er
 
+    # an entry that failed to set up (or is disabled) offers nothing: its entities are only leftovers
+    dead = (ConfigEntryState.SETUP_ERROR, ConfigEntryState.FAILED_UNLOAD)
+    alive = {e.entry_id for e in hass.config_entries.async_entries(OFFICIAL)
+             if e.disabled_by is None and e.state not in dead}
+    if not alive:
+        return False
     controls = {"select", "number", "switch", "button", "climate", "fan", "light", "cover", "valve",
                 "water_heater", "media_player", "lock", "vacuum", "humidifier", "time", "text"}
-    needle = f"{device_id}_{component}_{capability}"
+    base = f"{device_id}_{component}_{capability}"
     for ent in er.async_get(hass).entities.values():
-        if ent.platform == OFFICIAL and ent.domain in controls and ent.unique_id.startswith(needle):
+        if (ent.platform == OFFICIAL and ent.domain in controls and ent.config_entry_id in alive
+                and (ent.unique_id == base or ent.unique_id.startswith(base + "_"))):
             return True
     return False

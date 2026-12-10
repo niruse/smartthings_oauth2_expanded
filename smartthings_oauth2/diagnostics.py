@@ -20,6 +20,9 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         "token_status": {k: v for k, v in (sensor.attributes if sensor else {}).items()
                          if k in ("last_error", "expires_at")},
         "live_status": getattr(coord, "live", None),
+        "event_stream": getattr(data.get("events"), "state", "off"),
+        "offline": sorted(getattr(coord, "offline", []) or []),
+        "api_calls_this_month": (getattr(coord, "_calls", None) or [None, None])[1],
         "devices": {dev_id: dev["label"] for dev_id, dev in (getattr(coord, "all_devices", {}) or {}).items()},
         "excluded": {"devices": entry.options.get(CONF_EXCLUDE_DEVICES, []),
                      "names": entry.options.get(CONF_EXCLUDE_NAMES, "")},

@@ -6,4 +6,7 @@ from .option_entities import option_entities
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
-    async_add_entities(option_entities(hass, hass.data[DOMAIN]["appliances"], "number"))
+    from .standalone import standalone_entities
+
+    coord = hass.data[DOMAIN]["appliances"]
+    async_add_entities(option_entities(hass, coord, "number") + standalone_entities(coord, "number"))

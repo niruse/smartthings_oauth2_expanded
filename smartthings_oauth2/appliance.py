@@ -17,16 +17,20 @@ that is checked first so a refusal comes back as a readable error, not a silent 
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from datetime import timedelta
 from typing import Any
 
+import aiohttp
+
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_call_later
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -38,8 +42,17 @@ from .storage import TokenStore
 _LOGGER = logging.getLogger(__name__)
 API = "https://api.smartthings.com/v1"
 LIVE = timedelta(seconds=30)    # re-read the official integration's pushed status (no API call)
-POLL = timedelta(minutes=5)     # without it: poll each device's status over REST
+# Without it: each device's status is read over REST, each at its own pace. (SmartThings' live event
+# stream, which the official integration uses, needs a paid API plan: checked 2026-12-10.)
+POLL = timedelta(minutes=5)        # an idle washer / dryer, every other device
+POLL_BUSY = timedelta(minutes=1)   # the fridge (door alerts); the washer / dryer while in a cycle
+POLL_OPEN = timedelta(seconds=20)  # the fridge while a door is open: confirms "still open"
+TICK = timedelta(seconds=20)       # how often the coordinator wakes up to see which device is due
+SLACK = timedelta(seconds=2)
+SAFETY = timedelta(minutes=30)     # with our own event stream open: a slow full read, in case an event was missed
+MONTH_BUDGET = 90_000              # API calls in a calendar month; past it everything drops back to POLL
 DEVICE_CHECK = timedelta(minutes=30)  # look for devices added in SmartThings (1 call: ~1,440 a month)
+GIVE_UP = 3                     # failed status reads in a row before a device counts as offline
 EVENT_NEW_DEVICE = f"{DOMAIN}_new_device"
 
 
@@ -84,6 +97,17 @@ def _drop_disabled(components: dict) -> dict:
     return out
 
 
+def _merge(data: dict, ev: dict) -> dict | None:
+    """One device event into a copy of the status. None: not something we keep (unknown device, or a
+    component / capability left out as disabled)."""
+    dev, comp, cap, attr = (ev.get(k) for k in ("deviceId", "componentId", "capability", "attribute"))
+    caps = (data.get(dev) or {}).get(comp)
+    if not attr or caps is None or cap not in caps:
+        return None
+    new = {**(caps[cap].get(attr) or {}), "value": ev.get("value")}   # keeps the unit
+    return {**data, dev: {**data[dev], comp: {**caps, cap: {**caps[cap], attr: new}}}}
+
+
 class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
     """Status of every device: {device_id: {component: {capability: {attribute: {"value": ...}}}}}."""
 
@@ -99,6 +123,14 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
         self.capabilities: dict[str, dict | None] = {}  # "cap/version" -> SmartThings definition
         self._cap_store = Store(hass, 1, f"{DOMAIN}.capabilities")
         self.live = False                        # status comes from the official integration
+        self._misses: dict[str, int] = {}        # device id -> status reads failed in a row
+        self._due: dict[str, Any] = {}           # device id -> when to read it next
+        self.offline: set[str] = set()           # devices SmartThings reports OFFLINE (health)
+        self.streaming = False                   # our own event stream is open (events.py)
+        self.locations: set[str] = set()         # SmartThings locations of the devices we keep
+        self._during_poll: list[dict] | None = None  # events that arrived while a read was running
+        self._calls: list = [None, 0]            # [[year, month], API calls made in it]
+        self._calls_store = Store(hass, 1, f"{DOMAIN}.calls")
 
     # --- API ---------------------------------------------------------------------------------
 
@@ -108,19 +140,55 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
             raise HomeAssistantError("No SmartThings access token yet (see sensor.smartthings_sensor)")
         return token
 
-    async def _request(self, method: str, path: str, body: Any = None) -> Any:
+    def _count(self) -> None:
+        """Count API calls per calendar month (kept across restarts), for MONTH_BUDGET."""
+        now = dt_util.utcnow()
+        if self._calls[0] != [now.year, now.month]:
+            self._calls = [[now.year, now.month], 0]
+        self._calls[1] += 1
+        if self._calls[1] == MONTH_BUDGET:
+            _LOGGER.warning("SmartThings call budget for this month reached: reading every 5 minutes until next month")
+        self._calls_store.async_delay_save(lambda: {"month": self._calls[0], "calls": self._calls[1]}, 300)
+
+    def _interval(self, dev_id: str, comps: dict) -> timedelta:
+        """How soon to read this device again, from what it just said."""
+        if self.streaming:
+            return SAFETY
+        if self._calls[1] >= MONTH_BUDGET:
+            return POLL
+        kind = next((k for k, dev in self.devices.items() if dev["id"] == dev_id), None)
+        if kind == "fridge":
+            is_open = any(((c.get("contactSensor") or {}).get("contact") or {}).get("value") == "open"
+                          for c in comps.values() if isinstance(c, dict))
+            return POLL_OPEN if is_open else POLL_BUSY
+        if kind in CYCLE_CAP:
+            state = ((comps.get("main") or {}).get(f"{kind}OperatingState") or {}).get("machineState") or {}
+            return POLL_BUSY if str(state.get("value")).lower() in ("run", "pause") else POLL
+        return POLL
+
+    async def _request(self, method: str, path: str, body: Any = None, _retry: bool = True) -> Any:
+        self._count()
         session = async_get_clientsession(self.hass)
         headers = {"Authorization": "Bearer " + await self._token()}
         url = path if path.startswith("https://") else API + path
-        async with session.request(method, url, headers=headers, json=body, timeout=20) as resp:
-            text = await resp.text()
-            try:
-                data = json.loads(text) if text else {}
-            except ValueError:
-                data = {"raw": text[:300]}
-            if resp.status >= 400:
-                raise HomeAssistantError(f"SmartThings {method} {path}: HTTP {resp.status} {json.dumps(data)[:300]}")
-            return data
+        try:
+            async with session.request(method, url, headers=headers, json=body,
+                                       timeout=aiohttp.ClientTimeout(total=20)) as resp:
+                status, text = resp.status, await resp.text()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            # a timeout or a dropped connection on one device must not blank the others
+            raise HomeAssistantError(f"SmartThings {method} {path}: {type(err).__name__} {err}") from err
+        if status == 401 and _retry and self.tokens and await official_token(self.hass) is None:
+            # our own access token ran out early (or was replaced): get a new pair once and try again
+            if await self.tokens.async_refresh():
+                return await self._request(method, path, body, _retry=False)
+        try:
+            data = json.loads(text) if text else {}
+        except ValueError:
+            data = {"raw": text[:300]}
+        if status >= 400:
+            raise HomeAssistantError(f"SmartThings {method} {path}: HTTP {status} {json.dumps(data)[:300]}")
+        return data
 
     # --- discovery (once) --------------------------------------------------------------------
 
@@ -135,6 +203,8 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
 
     async def async_discover(self) -> None:
         """Every device and its capabilities (1 call, plus one per capability never seen before)."""
+        saved = await self._calls_store.async_load() or {}
+        self._calls = [saved.get("month"), saved.get("calls", 0)]
         items = await self._list_devices()
         self._take(items)
         await self._async_load_capabilities()
@@ -187,6 +257,8 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
             self.listed[d["deviceId"]] = label
             if self.excluded(d):
                 continue
+            if d.get("locationId"):
+                self.locations.add(d["locationId"])
             comps = {c["id"]: [(cap["id"], cap.get("version", 1)) for cap in c.get("capabilities", [])]
                      for c in d.get("components", [])}
             self.all_devices[d["deviceId"]] = {"label": label, "components": comps}
@@ -229,27 +301,108 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
                 if not self.live:
                     _LOGGER.info("Using the SmartThings integration's live status: no status polling")
                 self.live = True
+                self.offline.clear()   # the official integration handles availability there
                 self.update_interval = LIVE
                 # a device the official integration lacks right now keeps its last status
                 return {dev_id: live.get(dev_id, previous.get(dev_id)) for dev_id in self.all_devices
                         if dev_id in live or dev_id in previous}
             self.live = False
-            self.update_interval = POLL
-            out, failed = {}, []
-            for dev_id in self.all_devices:
+            self.update_interval = TICK
+            now = dt_util.utcnow()
+            due = [dev for dev in self.all_devices if dev not in self._due or now >= self._due[dev] - SLACK]
+
+            async def read(dev_id: str):
                 try:
-                    comps = (await self._request("GET", f"/devices/{dev_id}/status")).get("components", {})
-                    out[dev_id] = _drop_disabled(comps)
+                    return (await self._request("GET", f"/devices/{dev_id}/status")).get("components", {})
                 except HomeAssistantError as err:
-                    # offline (the washer is, when its power is off): keep its last status, don't fail the rest
-                    failed.append(err)
-                    if dev_id in previous:
-                        out[dev_id] = previous[dev_id]
-            if failed and len(failed) == len(self.all_devices):
+                    return err
+
+            out = {dev: status for dev, status in previous.items() if dev in self.all_devices}
+            failed = []
+            self._during_poll = []
+            try:
+                results = await asyncio.gather(*(read(dev) for dev in due))
+            finally:
+                missed, self._during_poll = self._during_poll, None
+            for dev_id, got in zip(due, results):
+                if isinstance(got, Exception):
+                    # offline (the washer is, when its power is off): keep its last status for a short
+                    # blip and don't fail the rest; after GIVE_UP reads in a row its entities go
+                    # unavailable, so a machine that powered itself off is not shown as "run" forever.
+                    # Retried at the idle pace, so an off machine does not eat the budget.
+                    failed.append(got)
+                    self._due[dev_id] = now + POLL
+                    self._misses[dev_id] = self._misses.get(dev_id, 0) + 1
+                    _LOGGER.info("No status for %s (%s in a row): %s", dev_id, self._misses[dev_id], got)
+                    if self._misses[dev_id] >= GIVE_UP:
+                        out.pop(dev_id, None)
+                    continue
+                self._misses.pop(dev_id, None)
+                out[dev_id] = _drop_disabled(got)
+                pace = self._interval(dev_id, out[dev_id])
+                self._due[dev_id] = now + pace
+                if pace == POLL and any(dev["id"] == dev_id for kind, dev in self.devices.items() if kind in CYCLE_CAP):
+                    # an idle washer / dryer: SmartThings keeps answering with the last status when the
+                    # machine is switched off, so ask whether it is online at all
+                    await self._read_health(dev_id)
+                else:
+                    self.offline.discard(dev_id)
+            if failed and not out:
                 raise failed[0]
+            for ev in missed:      # an event newer than the read it raced with wins
+                out = _merge(out, ev) or out
             return out
         except HomeAssistantError as err:
             raise UpdateFailed(str(err)) from err
+
+    async def _read_health(self, dev_id: str) -> None:
+        try:
+            health = await self._request("GET", f"/devices/{dev_id}/health")
+        except HomeAssistantError as err:   # unknown: keep what we knew, never flip on a hiccup
+            _LOGGER.debug("Health of %s not read: %s", dev_id, err)
+            return
+        if str(health.get("state", "")).upper() == "OFFLINE":
+            self.offline.add(dev_id)
+        else:
+            self.offline.discard(dev_id)
+
+    # --- our own event stream (events.py; off unless ticked in Configure) ---------------------
+
+    @callback
+    def async_stream_state(self, up: bool) -> None:
+        """The stream opened / ended. Either way read everything once now: events sent while it was
+        down are never sent again."""
+        if up == self.streaming:
+            return
+        self.streaming = up
+        self._due.clear()
+        _LOGGER.info("SmartThings event stream %s", "open: live status, slow safety read" if up
+                     else "closed: reading at the usual pace until it is back")
+        self.hass.async_create_task(self.async_refresh())
+
+    @callback
+    def async_apply_event(self, ev: dict) -> None:
+        if self.live:
+            return
+        if self._during_poll is not None:
+            self._during_poll.append(ev)
+        new = _merge(self.data or {}, ev)
+        if new is None:
+            return
+        self._misses.pop(ev["deviceId"], None)
+        self.offline.discard(ev["deviceId"])
+        # not async_set_updated_data: that restarts the timer on every event
+        self.data = new
+        self.last_update_success = True
+        self.async_update_listeners()
+
+    @callback
+    def async_stream_hint(self, lifecycle: bool) -> None:
+        """A device went on/offline, or was added / changed / removed: read again."""
+        if lifecycle:
+            self._listed_at = None
+        self._due.clear()
+        self.hass.async_create_task(self.async_request_refresh())
 
     # --- reading -----------------------------------------------------------------------------
 
@@ -261,7 +414,8 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
         return (comp.get(cap, {}).get(attr) or {}).get("value")
 
     def has(self, kind: str) -> bool:
-        return self.device_id(kind) in (self.data or {})
+        dev_id = self.device_id(kind)
+        return dev_id in (self.data or {}) and dev_id not in self.offline
 
     def remote_enabled(self, kind: str) -> bool:
         v = self.value(kind, "remoteControlStatus", "remoteControlEnabled")
@@ -298,12 +452,12 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
 
     async def async_command(self, device: str, capability: str, command: str,
                             arguments: list | None = None, component: str = "main",
-                            check_remote: bool = True) -> dict:
+                            check_remote: bool = True, block_running: bool = True) -> dict:
         if not self.all_devices:
             await self.async_refresh()
         device_id, kind = self.resolve(device)
         label = self.all_devices.get(device_id, {}).get("label", device)
-        if not check_remote and kind in ("washer", "dryer") and self.data and self.running(kind):
+        if block_running and not check_remote and kind in ("washer", "dryer") and self.data and self.running(kind):
             raise HomeAssistantError(
                 f"The {label} is in a cycle: its settings can only change before Start (or after the cycle ends).")
         if check_remote and kind and self.data and not self.remote_enabled(kind):
@@ -314,5 +468,13 @@ class SmartThingsAppliances(DataUpdateCoordinator[dict[str, dict]]):
                               "arguments": arguments or []}]}
         result = await self._request("POST", f"/devices/{device_id}/commands", body)
         _LOGGER.info("SmartThings command %s.%s%s -> %s on %s", capability, command, arguments or [], result, label)
+        self._due.pop(device_id, None)      # read the commanded device again at once
         await self.async_request_refresh()  # with live status this costs no API call
+        if not self.live:
+            # REST: the appliance reports its new state a few seconds after it accepts the command,
+            # so read once more (the debouncer's cooldown merges a burst into one read)
+            async def _again(_now) -> None:
+                self._due.pop(device_id, None)
+                await self.async_request_refresh()
+            async_call_later(self.hass, 5, _again)
         return result

@@ -40,6 +40,7 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_DETAILED_LOGS,
+    CONF_EVENT_STREAM,
     CONF_EXCLUDE_DEVICES,
     CONF_EXCLUDE_NAMES,
     CONF_OAUTH_CLIENT_ID,
@@ -227,6 +228,7 @@ class ExcludeOptionsFlow(config_entries.OptionsFlow):
                 CONF_EXCLUDE_DEVICES: list(user_input.get(CONF_EXCLUDE_DEVICES) or []),
                 CONF_EXCLUDE_NAMES: (user_input.get(CONF_EXCLUDE_NAMES) or "").strip(),
                 CONF_DETAILED_LOGS: bool(user_input.get(CONF_DETAILED_LOGS)),
+                CONF_EVENT_STREAM: bool(user_input.get(CONF_EVENT_STREAM)),
             })
 
         from .macs import device_mac
@@ -250,5 +252,6 @@ class ExcludeOptionsFlow(config_entries.OptionsFlow):
             vol.Optional(CONF_EXCLUDE_NAMES,
                          description={"suggested_value": current.get(CONF_EXCLUDE_NAMES, "")}): str,
             vol.Optional(CONF_DETAILED_LOGS, default=bool(current.get(CONF_DETAILED_LOGS))): bool,
+            vol.Optional(CONF_EVENT_STREAM, default=bool(current.get(CONF_EVENT_STREAM))): bool,
         })
         return self.async_show_form(step_id="init", data_schema=schema)
